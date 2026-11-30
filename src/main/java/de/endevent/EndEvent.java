@@ -454,7 +454,7 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
     }
 
     private void particles(World w, Particle type, double x, double y, double z, int count, double dx, double dy, double dz, double speed) {
-        for (Player p : w.getPlayers()) p.spawnParticle(type, x, y, z, count, dx, dy, dz, speed);
+        for (Player p : w.getPlayers()) p.spawnParticle(type, x, y, z, count, dx, dy, dz, speed, null, true);
     }
 
     // ---- Effekt-Helfer ------------------------------------------------
@@ -469,7 +469,7 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
 
     private void blocks(World w, Material mat, double x, double y, double z, int count, double dx, double dy, double dz, double speed) {
         BlockData bd = mat.createBlockData();
-        for (Player p : w.getPlayers()) p.spawnParticle(Particle.BLOCK, x, y, z, count, dx, dy, dz, speed, bd);
+        for (Player p : w.getPlayers()) p.spawnParticle(Particle.BLOCK, x, y, z, count, dx, dy, dz, speed, bd, true);
     }
 
     private void firework(World w, Location l, Color c1, Color c2, FireworkEffect.Type type) {
@@ -880,6 +880,20 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         final double ox = (random.nextDouble() - 0.5) * 30;
         final double oz = (random.nextDouble() - 0.5) * 30;
         sendToEnd(w, "entity.blaze.shoot", 1.5f, 0.5f);
+        org.bukkit.entity.BlockDisplay rock = null;
+        try {
+            rock = w.spawn(new Location(w, tx + ox, cy + 70, tz + oz), org.bukkit.entity.BlockDisplay.class, bd -> {
+                bd.setBlock(Material.MAGMA_BLOCK.createBlockData());
+                bd.setPersistent(false);
+                bd.setGlowing(true);
+                bd.setTeleportDuration(1);
+                bd.setViewRange(8f);
+                bd.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-1.5f, -1.5f, -1.5f),
+                        new org.joml.Quaternionf(), new org.joml.Vector3f(3f, 3f, 3f), new org.joml.Quaternionf()));
+            });
+        } catch (Throwable ignored) {
+        }
+        final org.bukkit.entity.BlockDisplay rockF = rock;
         new org.bukkit.scheduler.BukkitRunnable() {
             int k = 0;
 
@@ -889,6 +903,7 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                 double x = tx + ox * (1 - q);
                 double z = tz + oz * (1 - q);
                 double y = cy + 70 * (1 - q * q);
+                if (rockF != null && rockF.isValid()) rockF.teleport(new Location(w, x, y, z));
                 for (int i = 0; i < 3; i++) {
                     double yy = y + i * 1.2;
                     particles(w, Particle.FLAME, x, yy, z, n(12), 0.6, 0.6, 0.6, 0.05);
@@ -897,6 +912,7 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                 }
                 blocks(w, Material.MAGMA_BLOCK, x, y, z, n(8), 0.5, 0.5, 0.5, 0.05);
                 if (k >= 24) {
+                    if (rockF != null) rockF.remove();
                     particles(w, Particle.EXPLOSION_EMITTER, tx, cy + 1, tz, n(2), 1, 0.5, 1, 0);
                     particles(w, Particle.FLAME, tx, cy + 1, tz, n(80), 3, 0.5, 3, 0.25);
                     blocks(w, Material.END_STONE, tx, cy + 1, tz, n(120), 2, 1, 2, 0.6);
