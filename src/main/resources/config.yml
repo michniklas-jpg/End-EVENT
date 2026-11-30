@@ -14,8 +14,7 @@ event:
 dragon:
   health-multiplier: 4            # Der Enderdrache hat so viel mal mehr Leben (200 * 4 = 800)
 
-crash:
-  enabled: true                  # Drache stürzt beim Tod in die Insel und sprengt alle weg
+crash:                            # Einschlag beim Erscheinen des Drachen
   fall-ticks: 50                  # Dauer des Absturzes (20 = 1 Sekunde)
   launch-power: 2.6               # Wie stark alle weggeschossen werden
 

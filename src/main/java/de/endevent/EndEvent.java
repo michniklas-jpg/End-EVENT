@@ -554,9 +554,27 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                     return;
                 }
                 double prog = Math.min(1.0, t / (double) total);
-                double ease = 1.0 - Math.pow(1.0 - prog, 2);
-                Location loc = start.clone().add(hover.clone().subtract(start).toVector().multiply(ease));
-                loc.setYaw((float) (t * 4.0 % 360));
+                final int crashT = (int) (total * 0.6);
+                final Location ground = new Location(w, 0.5, cy + 2, 0.5);
+                Location loc;
+                if (t < crashT) {
+                    double q = t / (double) crashT;
+                    double e = q * q;
+                    loc = start.clone().add(ground.clone().subtract(start).toVector().multiply(e));
+                    loc.setYaw((float) (t * 14.0 % 360));
+                    loc.setPitch(30f + (float) (q * 50));
+                    particles(w, Particle.FLAME, loc.getX(), loc.getY(), loc.getZ(), n(60), 3, 1.5, 3, 0.12);
+                    particles(w, Particle.LAVA, loc.getX(), loc.getY(), loc.getZ(), n(10), 3, 1, 3, 0);
+                    particles(w, Particle.LARGE_SMOKE, loc.getX(), loc.getY(), loc.getZ(), n(30), 3, 1.5, 3, 0.05);
+                    particles(w, Particle.SOUL_FIRE_FLAME, loc.getX(), loc.getY(), loc.getZ(), n(20), 2, 1, 2, 0.1);
+                    if (t % 3 == 0) sendToEnd(w, "entity.generic.explode", 0.8f, 0.5f + (float) q * 0.5f);
+                } else {
+                    double q = (t - crashT) / (double) Math.max(1, total - crashT);
+                    double e = 1.0 - Math.pow(1.0 - q, 3);
+                    loc = ground.clone().add(hover.clone().subtract(ground).toVector().multiply(e));
+                    loc.setYaw((float) (t * 4.0 % 360));
+                    if (t == crashT) impact(w, ground, cy, getConfig().getDouble("crash.launch-power", 2.6));
+                }
                 dragon.teleport(loc);
                 if (t % 10 == 0) dragon.setPhase(EnderDragon.Phase.HOVER);
 
@@ -638,7 +656,7 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         for (int arm = 0; arm < 3; arm++) {
             for (int k = 0; k < 4; k++) {
                 double tt = t * 1.4 + k * 3.0 + arm * 25;
-                double y = cy + (tt % (top - cy));
+                double y = cy + (tt % Math.max(3.0, top - cy));
                 double a = tt * 0.22 + arm * (Math.PI * 2 / 3);
                 double r = 3.5 + 2.5 * Math.sin(tt * 0.05) + prog * 3;
                 particles(w, Particle.END_ROD, cx + Math.cos(a) * r, y, cz + Math.sin(a) * r, 1, 0.02, 0.02, 0.02, 0.0);
@@ -839,60 +857,15 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         Bukkit.broadcastMessage(prefixed("dragon-dead", "player", killer == null ? "?" : killer.getName()));
         boolean own = ownDragonId != null && ownDragonId.equals(d.getUniqueId());
         removeDragonBar();
-        if (getConfig().getBoolean("crash.enabled", true)) crashSequence(w, d);
 
         // Portal (nur bei selbst gespawntem Drachen nötig) und Ei nach der Todesanimation
         Bukkit.getScheduler().runTaskLater(this, () -> {
-            if (own && w.getEnderDragonBattle() != null) w.getEnderDragonBattle().generateEndPortal(true);
+            ensurePortal(w);
         }, 260L);
         Bukkit.getScheduler().runTaskLater(this, () -> ensureEgg(w), 340L);
     }
 
     // ---- Absturz des Drachen -------------------------------------------
-
-    private void crashSequence(World w, EnderDragon d) {
-        final int cy = centerY(w);
-        final int fall = Math.max(20, getConfig().getInt("crash.fall-ticks", 50));
-        final double power = getConfig().getDouble("crash.launch-power", 2.6);
-        final Location from = d.getLocation().clone();
-        final Location to = new Location(w, 0.5, cy + 2, 0.5);
-
-        for (Player p : w.getPlayers()) p.sendTitle(msg("crash-title"), msg("crash-subtitle"), 5, 40, 10);
-        sendToEnd(w, "entity.ender_dragon.death", 2.0f, 0.5f);
-
-        new org.bukkit.scheduler.BukkitRunnable() {
-            int t = 0;
-
-            @Override
-            public void run() {
-                try {
-                    double prog = Math.min(1.0, t / (double) fall);
-                    double e = prog * prog;
-                    Location l = from.clone().add(to.clone().subtract(from).toVector().multiply(e));
-                    l.setYaw(from.getYaw() + t * 14f);
-                    l.setPitch(30f + (float) (prog * 50));
-                    if (d.isValid()) d.teleport(l);
-
-                    // Feuerschweif
-                    particles(w, Particle.FLAME, l.getX(), l.getY(), l.getZ(), n(60), 3, 1.5, 3, 0.12);
-                    particles(w, Particle.LAVA, l.getX(), l.getY(), l.getZ(), n(10), 3, 1, 3, 0);
-                    particles(w, Particle.LARGE_SMOKE, l.getX(), l.getY(), l.getZ(), n(30), 3, 1.5, 3, 0.05);
-                    particles(w, Particle.SOUL_FIRE_FLAME, l.getX(), l.getY(), l.getZ(), n(20), 2, 1, 2, 0.1);
-                    if (t % 3 == 0) sendToEnd(w, "entity.generic.explode", 0.8f, 0.5f + (float) prog * 0.5f);
-                    if (t % 5 == 0) bolt(w, l.getX() + (random.nextDouble() - 0.5) * 20, cy, l.getZ() + (random.nextDouble() - 0.5) * 20);
-
-                    if (t >= fall) {
-                        impact(w, to, cy, power);
-                        cancel();
-                        return;
-                    }
-                    t++;
-                } catch (Exception ex) {
-                    cancel();
-                }
-            }
-        }.runTaskTimer(this, 1L, 1L);
-    }
 
     private void impact(World w, Location c, int cy, double power) {
         sendToEnd(w, "entity.generic.explode", 2.0f, 0.4f);
@@ -952,6 +925,38 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                         Color.PURPLE, Color.AQUA, k % 2 == 0 ? FireworkEffect.Type.BALL_LARGE : FireworkEffect.Type.STAR);
             }, k * 3L);
         }
+    }
+
+    /** Stellt sicher, dass das Austrittsportal in der Mitte steht (notfalls selbst gebaut). */
+    private void ensurePortal(World w) {
+        try {
+            if (w.getEnderDragonBattle() != null) w.getEnderDragonBattle().generateEndPortal(true);
+        } catch (Throwable ignored) {
+        }
+        int base = w.getHighestBlockYAt(0, 0);
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dz = -4; dz <= 4; dz++) {
+                for (int y = base - 6; y <= base + 6; y++) {
+                    if (w.getBlockAt(dx, y, dz).getType() == Material.END_PORTAL) return;
+                }
+            }
+        }
+        int y0 = Math.max(w.getMinHeight() + 5, base - 1);
+        w.getChunkAt(0, 0);
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -3; dz <= 3; dz++) {
+                double d2 = dx * dx + dz * dz;
+                if (d2 > 12.5) continue;
+                if (d2 <= 6.5) {
+                    w.getBlockAt(dx, y0, dz).setType(Material.BEDROCK, false);
+                    if (d2 <= 5.5) w.getBlockAt(dx, y0 + 1, dz).setType(Material.END_PORTAL, false);
+                } else {
+                    w.getBlockAt(dx, y0, dz).setType(Material.BEDROCK, false);
+                    w.getBlockAt(dx, y0 + 1, dz).setType(Material.BEDROCK, false);
+                }
+            }
+        }
+        for (int i = 1; i <= 4; i++) w.getBlockAt(0, y0 + i, 0).setType(i == 4 ? Material.TORCH : Material.BEDROCK, false);
     }
 
     /** Das Drachenei erscheint nur einmal auf der Insel. */
