@@ -1,0 +1,19 @@
+name: EndEvent
+version: 1.0.0
+main: de.endevent.EndEvent
+api-version: '1.21'
+description: End-Event wie bei CraftAttack - End gesperrt, gemeinsamer Drachenkampf, Drachenei nur wenn man allein ist.
+commands:
+  endevent:
+    description: End-Event verwalten
+    usage: /endevent <open|close|start [Minuten]|stop|status|join>
+permissions:
+  endevent.admin:
+    description: End-Event starten, öffnen und schließen
+    default: op
+  endevent.bypass:
+    description: Das End auch betreten, wenn es gesperrt ist
+    default: op
+  endevent.join:
+    description: /endevent join und /endevent status benutzen
+    default: true
