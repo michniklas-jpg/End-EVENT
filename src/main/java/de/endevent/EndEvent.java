@@ -454,10 +454,20 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
     }
 
     private void particles(World w, Particle type, double x, double y, double z, int count, double dx, double dy, double dz, double speed) {
-        for (Player p : w.getPlayers()) p.spawnParticle(type, x, y, z, count, dx, dy, dz, speed, null, true);
+        try {
+            for (Player p : w.getPlayers()) p.spawnParticle(type, x, y, z, count, dx, dy, dz, speed, null, true);
+        } catch (Throwable ex) {
+            warnOnce("Partikel " + type + ": " + ex);
+        }
     }
 
     // ---- Effekt-Helfer ------------------------------------------------
+
+    private final java.util.Set<String> warned = new java.util.HashSet<>();
+
+    private void warnOnce(String m) {
+        if (warned.add(m)) getLogger().warning("Effekt übersprungen: " + m);
+    }
 
     private double intensity() {
         return Math.max(0.1, Math.min(4.0, getConfig().getDouble("event.effect-intensity", 1.0)));
@@ -469,7 +479,11 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
 
     private void blocks(World w, Material mat, double x, double y, double z, int count, double dx, double dy, double dz, double speed) {
         BlockData bd = mat.createBlockData();
-        for (Player p : w.getPlayers()) p.spawnParticle(Particle.BLOCK, x, y, z, count, dx, dy, dz, speed, bd, true);
+        try {
+            for (Player p : w.getPlayers()) p.spawnParticle(Particle.BLOCK, x, y, z, count, dx, dy, dz, speed, bd, true);
+        } catch (Throwable ex) {
+            warnOnce("Block-Partikel: " + ex);
+        }
     }
 
     private void firework(World w, Location l, Color c1, Color c2, FireworkEffect.Type type) {
@@ -561,7 +575,14 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                 if (t < meteorT) {
                     // Phase 1: Meteoriten schlagen ein, der Drache wartet hoch oben
                     loc = start.clone();
-                    if (t % 2 == 0) { meteor(w, cy); meteor(w, cy); if (t > meteorT / 2) meteor(w, cy); }
+                    if (t % 6 == 0) {
+                        try {
+                            meteor(w, cy);
+                            if (t > meteorT / 2) meteor(w, cy);
+                        } catch (Throwable ex) {
+                            getLogger().log(java.util.logging.Level.WARNING, "Fehler bei Meteorit", ex);
+                        }
+                    }
                 } else if (t < crashT) {
                     double q = (t - meteorT) / (double) Math.max(1, crashT - meteorT);
                     double e = q * q;
@@ -578,12 +599,22 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                     double e = 1.0 - Math.pow(1.0 - q, 3);
                     loc = ground.clone().add(hover.clone().subtract(ground).toVector().multiply(e));
                     loc.setYaw((float) (t * 4.0 % 360));
-                    if (t == crashT) impact(w, ground, cy, getConfig().getDouble("crash.launch-power", 1.0));
+                    if (t == crashT) {
+                        try {
+                            impact(w, ground, cy, 0);
+                        } catch (Throwable ex) {
+                            getLogger().log(java.util.logging.Level.WARNING, "Fehler beim Einschlag", ex);
+                        }
+                    }
                 }
                 dragon.teleport(loc);
                 if (t % 10 == 0) dragon.setPhase(EnderDragon.Phase.HOVER);
 
-                spawnTick(w, loc, t, total, cy, prog);
+                try {
+                    spawnTick(w, loc, t, total, cy, prog);
+                } catch (Throwable ex) {
+                    getLogger().log(java.util.logging.Level.WARNING, "Fehler in spawnTick (t=" + t + ")", ex);
+                }
 
                 if (t >= total) {
                     finishSpawn(w, dragon, loc, cy, title, subtitle);
@@ -709,7 +740,6 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         if (t % 10 == 5 && prog > 0.3) sendToEnd(w, "entity.wither.ambient", 0.6f, 0.5f + (float) prog * 0.4f);
         if (t == total / 4) {
             sendToEnd(w, "entity.generic.explode", 1.4f, 0.5f);
-            particles(w, Particle.GUST_EMITTER_LARGE, cx, cy + 1, cz, 3, 6, 0.5, 6, 0);
         }
         if (t == total / 2) {
             sendToEnd(w, "entity.warden.sonic_boom", 1.5f, 0.6f);
@@ -724,7 +754,6 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         }
         if (t == (int) (total * 0.75)) {
             sendToEnd(w, "entity.lightning_bolt.impact", 1.5f, 0.5f);
-            particles(w, Particle.GUST_EMITTER_LARGE, cx, cy + 1, cz, 5, 10, 0.5, 10, 0);
             particles(w, Particle.EXPLOSION_EMITTER, cx, cy + 2, cz, 3, 8, 1, 8, 0);
         }
         if (prog > 0.9 && t % 2 == 0) {
@@ -765,7 +794,6 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
             }, k * 2L);
         }
         particles(w, Particle.EXPLOSION_EMITTER, loc.getX(), loc.getY(), loc.getZ(), 8, 3, 2, 3, 0);
-        particles(w, Particle.GUST_EMITTER_LARGE, 0.5, cy + 1, 0.5, 8, 12, 1, 12, 0);
 
         // Feuerwerk in zwei Ringen
         Color[] cols = {Color.PURPLE, Color.FUCHSIA, Color.AQUA, Color.WHITE, Color.ORANGE};
@@ -792,11 +820,11 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         }
 
         // Mehrere Druckwellen breiten sich über die Insel aus
-        new org.bukkit.scheduler.BukkitRunnable() {
+        new SafeRunnable() {
             int step = 0;
 
             @Override
-            public void run() {
+            public void tick() {
                 if (step > 24) {
                     cancel();
                     return;
@@ -807,7 +835,6 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                     double a = i * (Math.PI * 2 / points);
                     double x = 0.5 + Math.cos(a) * radius;
                     double z = 0.5 + Math.sin(a) * radius;
-                    particles(w, Particle.CLOUD, x, cy + 0.5, z, 1, 0.1, 0.4, 0.1, 0.05);
                     if (i % 2 == 0) particles(w, Particle.END_ROD, x, cy + 1.2, z, 1, 0.1, 0.5, 0.1, 0.05);
                     if (i % 4 == 0) particles(w, Particle.SOUL_FIRE_FLAME, x, cy + 0.3, z, 1, 0.1, 0.3, 0.1, 0.03);
                     if (i % 8 == 0) blocks(w, Material.END_STONE, x, cy + 0.3, z, 4, 0.4, 0.2, 0.4, 0.4);
@@ -894,11 +921,11 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         } catch (Throwable ignored) {
         }
         final org.bukkit.entity.BlockDisplay rockF = rock;
-        new org.bukkit.scheduler.BukkitRunnable() {
+        new SafeRunnable() {
             int k = 0;
 
             @Override
-            public void run() {
+            public void tick() {
                 double q = k / 24.0;
                 double x = tx + ox * (1 - q);
                 double z = tz + oz * (1 - q);
@@ -933,18 +960,17 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         sendToEnd(w, "entity.lightning_bolt.impact", 2.0f, 0.5f);
         sendToEnd(w, "entity.ender_dragon.growl", 2.0f, 0.3f);
         particles(w, Particle.EXPLOSION_EMITTER, c.getX(), c.getY(), c.getZ(), n(16), 6, 2, 6, 0);
-        particles(w, Particle.GUST_EMITTER_LARGE, c.getX(), c.getY(), c.getZ(), n(10), 8, 1, 8, 0);
         particles(w, Particle.FLASH, c.getX(), c.getY() + 2, c.getZ(), 6, 3, 2, 3, 0);
         blocks(w, Material.END_STONE, c.getX(), c.getY(), c.getZ(), n(600), 8, 3, 8, 0.8);
         blocks(w, Material.OBSIDIAN, c.getX(), c.getY(), c.getZ(), n(300), 6, 3, 6, 0.9);
         particles(w, Particle.DRAGON_BREATH, c.getX(), c.getY(), c.getZ(), n(400), 8, 2, 8, 0.2);
 
         // Riesige Druckwelle über die Insel
-        new org.bukkit.scheduler.BukkitRunnable() {
+        new SafeRunnable() {
             int step = 0;
 
             @Override
-            public void run() {
+            public void tick() {
                 if (step > 30) {
                     cancel();
                     return;
@@ -955,7 +981,6 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                     double a = i * (Math.PI * 2 / points);
                     double x = c.getX() + Math.cos(a) * radius;
                     double z = c.getZ() + Math.sin(a) * radius;
-                    particles(w, Particle.CLOUD, x, cy + 1, z, 1, 0.1, 0.5, 0.1, 0.1);
                     if (i % 2 == 0) particles(w, Particle.FLAME, x, cy + 0.5, z, 1, 0.1, 0.3, 0.1, 0.05);
                     if (i % 5 == 0) particles(w, Particle.EXPLOSION, x, cy + 1, z, 1, 0, 0, 0, 0);
                 }
@@ -1240,5 +1265,20 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
             out.addAll(List.of("1", "5", "10", "30", "20s"));
         }
         return out;
+    }
+
+    /** BukkitRunnable, der Fehler abfängt und die Aufgabe dann beendet. */
+    private abstract class SafeRunnable extends org.bukkit.scheduler.BukkitRunnable {
+        abstract void tick();
+
+        @Override
+        public final void run() {
+            try {
+                tick();
+            } catch (Throwable ex) {
+                getLogger().log(java.util.logging.Level.WARNING, "Effekt-Fehler", ex);
+                cancel();
+            }
+        }
     }
 }

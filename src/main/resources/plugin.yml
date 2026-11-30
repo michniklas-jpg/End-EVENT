@@ -1,5 +1,5 @@
 name: EndEvent
-version: 1.6.1
+version: 1.6.3
 main: de.endevent.EndEvent
 api-version: '1.21'
 description: End-Event wie bei CraftAttack - End gesperrt, gemeinsamer Drachenkampf, Drachenei nur wenn man allein ist.
