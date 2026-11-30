@@ -16,9 +16,10 @@ dragon:
 
 crash:                            # Einschlag beim Erscheinen des Drachen
   fall-ticks: 50                  # Dauer des Absturzes (20 = 1 Sekunde)
-  launch-power: 2.6               # Wie stark alle weggeschossen werden
+  launch-power: 1.0               # Kurzer Windstoß beim Einschlag (0 = keiner, 2 = stark)
 
 egg:
+  every-time: true                # Bei jedem Drachen-Spawn gibt es danach wieder ein Ei
   spawn-on-kill: true            # Das Ei erscheint nach dem ersten Tod des Drachen (nur einmal), falls Minecraft keins erzeugt
   protected: true                 # Drachenei nur nehmbar, wenn man allein ist
   radius: 10                      # kein anderer Spieler darf näher als so viele Blöcke sein

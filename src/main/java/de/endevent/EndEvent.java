@@ -511,7 +511,7 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         abortSequence();
         final World w = ends.get(0);
         final Location hover = hoverLoc(w);
-        final Location start = hover.clone().add(0, 55, 0);
+        final Location start = hover.clone().add(0, 140, 0);
         final int cy = centerY(w);
 
         EnderDragon found = firstDragon(w);
@@ -554,11 +554,16 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                     return;
                 }
                 double prog = Math.min(1.0, t / (double) total);
+                final int meteorT = (int) (total * 0.35);
                 final int crashT = (int) (total * 0.6);
                 final Location ground = new Location(w, 0.5, cy + 2, 0.5);
                 Location loc;
-                if (t < crashT) {
-                    double q = t / (double) crashT;
+                if (t < meteorT) {
+                    // Phase 1: Meteoriten schlagen ein, der Drache wartet hoch oben
+                    loc = start.clone();
+                    if (t % Math.max(2, 5 - t / 25) == 0) meteor(w, cy);
+                } else if (t < crashT) {
+                    double q = (t - meteorT) / (double) Math.max(1, crashT - meteorT);
                     double e = q * q;
                     loc = start.clone().add(ground.clone().subtract(start).toVector().multiply(e));
                     loc.setYaw((float) (t * 14.0 % 360));
@@ -573,7 +578,7 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                     double e = 1.0 - Math.pow(1.0 - q, 3);
                     loc = ground.clone().add(hover.clone().subtract(ground).toVector().multiply(e));
                     loc.setYaw((float) (t * 4.0 % 360));
-                    if (t == crashT) impact(w, ground, cy, getConfig().getDouble("crash.launch-power", 2.6));
+                    if (t == crashT) impact(w, ground, cy, getConfig().getDouble("crash.launch-power", 1.0));
                 }
                 dragon.teleport(loc);
                 if (t % 10 == 0) dragon.setPhase(EnderDragon.Phase.HOVER);
@@ -867,8 +872,55 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
 
     // ---- Absturz des Drachen -------------------------------------------
 
+    /** Ein Meteorit stürzt vom Himmel und schlägt auf der Insel ein. */
+    private void meteor(World w, int cy) {
+        double a = random.nextDouble() * Math.PI * 2;
+        double r = 4 + random.nextDouble() * 24;
+        final double tx = 0.5 + Math.cos(a) * r;
+        final double tz = 0.5 + Math.sin(a) * r;
+        final double ox = (random.nextDouble() - 0.5) * 30;
+        final double oz = (random.nextDouble() - 0.5) * 30;
+        sendToEnd(w, "entity.blaze.shoot", 1.5f, 0.5f);
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int k = 0;
+
+            @Override
+            public void run() {
+                double q = k / 24.0;
+                double x = tx + ox * (1 - q);
+                double z = tz + oz * (1 - q);
+                double y = cy + 70 * (1 - q * q);
+                for (int i = 0; i < 3; i++) {
+                    double yy = y + i * 1.2;
+                    particles(w, Particle.FLAME, x, yy, z, n(12), 0.6, 0.6, 0.6, 0.05);
+                    particles(w, Particle.LARGE_SMOKE, x, yy, z, n(6), 0.5, 0.5, 0.5, 0.02);
+                    particles(w, Particle.LAVA, x, yy, z, 2, 0.4, 0.4, 0.4, 0);
+                }
+                blocks(w, Material.MAGMA_BLOCK, x, y, z, n(8), 0.5, 0.5, 0.5, 0.05);
+                if (k >= 24) {
+                    particles(w, Particle.EXPLOSION_EMITTER, tx, cy + 1, tz, n(2), 1, 0.5, 1, 0);
+                    particles(w, Particle.FLAME, tx, cy + 1, tz, n(80), 3, 0.5, 3, 0.25);
+                    blocks(w, Material.END_STONE, tx, cy + 1, tz, n(120), 2, 1, 2, 0.6);
+                    blocks(w, Material.MAGMA_BLOCK, tx, cy + 1, tz, n(40), 1.5, 0.5, 1.5, 0.4);
+                    sendToEnd(w, "entity.generic.explode", 1.3f, 0.6f);
+                    sendToEnd(w, "entity.lightning_bolt.impact", 0.8f, 0.7f);
+                    for (Player p : w.getPlayers()) {
+                        if (p.getLocation().distanceSquared(new Location(w, tx, cy, tz)) < 36 && p.isOnGround()) {
+                            p.setVelocity(p.getVelocity().add(new Vector(0, 0.35, 0)));
+                        }
+                    }
+                    cancel();
+                    return;
+                }
+                k++;
+            }
+        }.runTaskTimer(this, 0L, 1L);
+    }
+
     private void impact(World w, Location c, int cy, double power) {
         sendToEnd(w, "entity.generic.explode", 2.0f, 0.4f);
+        sendToEnd(w, "entity.wind_charge.wind_burst", 2.0f, 0.8f);
+        particles(w, Particle.GUST_EMITTER_LARGE, c.getX(), c.getY(), c.getZ(), n(6), 3, 0.5, 3, 0);
         sendToEnd(w, "entity.warden.sonic_boom", 2.0f, 0.5f);
         sendToEnd(w, "entity.lightning_bolt.impact", 2.0f, 0.5f);
         sendToEnd(w, "entity.ender_dragon.growl", 2.0f, 0.3f);
@@ -882,12 +934,11 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         // Alle werden weggeschossen (ohne Schaden: Resistenz + Federfall)
         for (Player p : w.getPlayers()) {
             if (p.getGameMode() == GameMode.SPECTATOR) continue;
-            potion(p, "resistance", 200, 4);
-            potion(p, "slow_falling", 300, 0);
-            potion(p, "blindness", 25, 0);
+            potion(p, "resistance", 100, 4);
+            potion(p, "slow_falling", 100, 0);
             Vector dir = p.getLocation().toVector().subtract(c.toVector()).setY(0);
             if (dir.lengthSquared() < 0.01) dir = new Vector(random.nextDouble() - 0.5, 0, random.nextDouble() - 0.5);
-            dir.normalize().multiply(power).setY(Math.max(0.8, power * 0.7));
+            dir.normalize().multiply(power).setY(Math.max(0.5, power * 0.6));
             p.setVelocity(dir);
         }
 
@@ -961,7 +1012,7 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
 
     /** Das Drachenei erscheint nur einmal auf der Insel. */
     private void ensureEgg(World w) {
-        if (eggSpawned || !getConfig().getBoolean("egg.spawn-on-kill", true)) return;
+        if ((eggSpawned && !getConfig().getBoolean("egg.every-time", true)) || !getConfig().getBoolean("egg.spawn-on-kill", true)) return;
         w.getChunkAt(0, 0);
         int top = w.getHighestBlockYAt(0, 0);
         for (int y = top; y >= top - 6; y--) {
