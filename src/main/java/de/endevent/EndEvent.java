@@ -839,12 +839,119 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         Bukkit.broadcastMessage(prefixed("dragon-dead", "player", killer == null ? "?" : killer.getName()));
         boolean own = ownDragonId != null && ownDragonId.equals(d.getUniqueId());
         removeDragonBar();
+        if (getConfig().getBoolean("crash.enabled", true)) crashSequence(w, d);
 
         // Portal (nur bei selbst gespawntem Drachen nötig) und Ei nach der Todesanimation
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (own && w.getEnderDragonBattle() != null) w.getEnderDragonBattle().generateEndPortal(true);
         }, 260L);
         Bukkit.getScheduler().runTaskLater(this, () -> ensureEgg(w), 340L);
+    }
+
+    // ---- Absturz des Drachen -------------------------------------------
+
+    private void crashSequence(World w, EnderDragon d) {
+        final int cy = centerY(w);
+        final int fall = Math.max(20, getConfig().getInt("crash.fall-ticks", 50));
+        final double power = getConfig().getDouble("crash.launch-power", 2.6);
+        final Location from = d.getLocation().clone();
+        final Location to = new Location(w, 0.5, cy + 2, 0.5);
+
+        for (Player p : w.getPlayers()) p.sendTitle(msg("crash-title"), msg("crash-subtitle"), 5, 40, 10);
+        sendToEnd(w, "entity.ender_dragon.death", 2.0f, 0.5f);
+
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int t = 0;
+
+            @Override
+            public void run() {
+                try {
+                    double prog = Math.min(1.0, t / (double) fall);
+                    double e = prog * prog;
+                    Location l = from.clone().add(to.clone().subtract(from).toVector().multiply(e));
+                    l.setYaw(from.getYaw() + t * 14f);
+                    l.setPitch(30f + (float) (prog * 50));
+                    if (d.isValid()) d.teleport(l);
+
+                    // Feuerschweif
+                    particles(w, Particle.FLAME, l.getX(), l.getY(), l.getZ(), n(60), 3, 1.5, 3, 0.12);
+                    particles(w, Particle.LAVA, l.getX(), l.getY(), l.getZ(), n(10), 3, 1, 3, 0);
+                    particles(w, Particle.LARGE_SMOKE, l.getX(), l.getY(), l.getZ(), n(30), 3, 1.5, 3, 0.05);
+                    particles(w, Particle.SOUL_FIRE_FLAME, l.getX(), l.getY(), l.getZ(), n(20), 2, 1, 2, 0.1);
+                    if (t % 3 == 0) sendToEnd(w, "entity.generic.explode", 0.8f, 0.5f + (float) prog * 0.5f);
+                    if (t % 5 == 0) bolt(w, l.getX() + (random.nextDouble() - 0.5) * 20, cy, l.getZ() + (random.nextDouble() - 0.5) * 20);
+
+                    if (t >= fall) {
+                        impact(w, to, cy, power);
+                        cancel();
+                        return;
+                    }
+                    t++;
+                } catch (Exception ex) {
+                    cancel();
+                }
+            }
+        }.runTaskTimer(this, 1L, 1L);
+    }
+
+    private void impact(World w, Location c, int cy, double power) {
+        sendToEnd(w, "entity.generic.explode", 2.0f, 0.4f);
+        sendToEnd(w, "entity.warden.sonic_boom", 2.0f, 0.5f);
+        sendToEnd(w, "entity.lightning_bolt.impact", 2.0f, 0.5f);
+        sendToEnd(w, "entity.ender_dragon.growl", 2.0f, 0.3f);
+        particles(w, Particle.EXPLOSION_EMITTER, c.getX(), c.getY(), c.getZ(), n(16), 6, 2, 6, 0);
+        particles(w, Particle.GUST_EMITTER_LARGE, c.getX(), c.getY(), c.getZ(), n(10), 8, 1, 8, 0);
+        particles(w, Particle.FLASH, c.getX(), c.getY() + 2, c.getZ(), 6, 3, 2, 3, 0);
+        blocks(w, Material.END_STONE, c.getX(), c.getY(), c.getZ(), n(600), 8, 3, 8, 0.8);
+        blocks(w, Material.OBSIDIAN, c.getX(), c.getY(), c.getZ(), n(300), 6, 3, 6, 0.9);
+        particles(w, Particle.DRAGON_BREATH, c.getX(), c.getY(), c.getZ(), n(400), 8, 2, 8, 0.2);
+
+        // Alle werden weggeschossen (ohne Schaden: Resistenz + Federfall)
+        for (Player p : w.getPlayers()) {
+            if (p.getGameMode() == GameMode.SPECTATOR) continue;
+            potion(p, "resistance", 200, 4);
+            potion(p, "slow_falling", 300, 0);
+            potion(p, "blindness", 25, 0);
+            Vector dir = p.getLocation().toVector().subtract(c.toVector()).setY(0);
+            if (dir.lengthSquared() < 0.01) dir = new Vector(random.nextDouble() - 0.5, 0, random.nextDouble() - 0.5);
+            dir.normalize().multiply(power).setY(Math.max(0.8, power * 0.7));
+            p.setVelocity(dir);
+        }
+
+        // Riesige Druckwelle über die Insel
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int step = 0;
+
+            @Override
+            public void run() {
+                if (step > 30) {
+                    cancel();
+                    return;
+                }
+                double radius = 2 + step * 2.5;
+                int points = n(100);
+                for (int i = 0; i < points; i++) {
+                    double a = i * (Math.PI * 2 / points);
+                    double x = c.getX() + Math.cos(a) * radius;
+                    double z = c.getZ() + Math.sin(a) * radius;
+                    particles(w, Particle.CLOUD, x, cy + 1, z, 1, 0.1, 0.5, 0.1, 0.1);
+                    if (i % 2 == 0) particles(w, Particle.FLAME, x, cy + 0.5, z, 1, 0.1, 0.3, 0.1, 0.05);
+                    if (i % 5 == 0) particles(w, Particle.EXPLOSION, x, cy + 1, z, 1, 0, 0, 0, 0);
+                }
+                step++;
+            }
+        }.runTaskTimer(this, 0L, 1L);
+
+        for (int i = 0; i < 10; i++) {
+            final int k = i;
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                double a = random.nextDouble() * Math.PI * 2;
+                double r = random.nextDouble() * 25;
+                bolt(w, 0.5 + Math.cos(a) * r, cy, 0.5 + Math.sin(a) * r);
+                firework(w, new Location(w, 0.5 + Math.cos(a) * r, cy + 6, 0.5 + Math.sin(a) * r),
+                        Color.PURPLE, Color.AQUA, k % 2 == 0 ? FireworkEffect.Type.BALL_LARGE : FireworkEffect.Type.STAR);
+            }, k * 3L);
+        }
     }
 
     /** Das Drachenei erscheint nur einmal auf der Insel. */

@@ -14,6 +14,11 @@ event:
 dragon:
   health-multiplier: 4            # Der Enderdrache hat so viel mal mehr Leben (200 * 4 = 800)
 
+crash:
+  enabled: true                  # Drache stürzt beim Tod in die Insel und sprengt alle weg
+  fall-ticks: 50                  # Dauer des Absturzes (20 = 1 Sekunde)
+  launch-power: 2.6               # Wie stark alle weggeschossen werden
+
 egg:
   spawn-on-kill: true            # Das Ei erscheint nach dem ersten Tod des Drachen (nur einmal), falls Minecraft keins erzeugt
   protected: true                 # Drachenei nur nehmbar, wenn man allein ist
@@ -54,4 +59,6 @@ messages:
   spawn-subtitle: "&7Kämpft gemeinsam!"
   spawned: "&dDer Enderdrache ist erschienen! &7Gemeinsam gegen ihn!"
   dragon-dead: "&5&lDer Enderdrache wurde besiegt! &7Letzter Treffer: &f{player}"
+  crash-title: "&c&lEINSCHLAG!"
+  crash-subtitle: "&7Der Drache stürzt ab..."
   dragon-bar: "&5&lEnderdrache"
