@@ -554,14 +554,14 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                     return;
                 }
                 double prog = Math.min(1.0, t / (double) total);
-                final int meteorT = (int) (total * 0.35);
+                final int meteorT = (int) (total * 0.45);
                 final int crashT = (int) (total * 0.6);
                 final Location ground = new Location(w, 0.5, cy + 2, 0.5);
                 Location loc;
                 if (t < meteorT) {
                     // Phase 1: Meteoriten schlagen ein, der Drache wartet hoch oben
                     loc = start.clone();
-                    if (t % Math.max(2, 5 - t / 25) == 0) meteor(w, cy);
+                    if (t % 2 == 0) { meteor(w, cy); meteor(w, cy); if (t > meteorT / 2) meteor(w, cy); }
                 } else if (t < crashT) {
                     double q = (t - meteorT) / (double) Math.max(1, crashT - meteorT);
                     double e = q * q;
@@ -619,8 +619,7 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         // Dunkelheit pulsiert, am Ende dazu Übelkeit
         if (t % 20 == 0) {
             for (Player p : w.getPlayers()) {
-                potion(p, "darkness", 60, 0);
-                if (prog > 0.65) potion(p, "nausea", 80, 0);
+                                if (prog > 0.65) potion(p, "nausea", 80, 0);
             }
         }
         // Flackernde Actionbar
@@ -904,11 +903,6 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
                     blocks(w, Material.MAGMA_BLOCK, tx, cy + 1, tz, n(40), 1.5, 0.5, 1.5, 0.4);
                     sendToEnd(w, "entity.generic.explode", 1.3f, 0.6f);
                     sendToEnd(w, "entity.lightning_bolt.impact", 0.8f, 0.7f);
-                    for (Player p : w.getPlayers()) {
-                        if (p.getLocation().distanceSquared(new Location(w, tx, cy, tz)) < 36 && p.isOnGround()) {
-                            p.setVelocity(p.getVelocity().add(new Vector(0, 0.35, 0)));
-                        }
-                    }
                     cancel();
                     return;
                 }
@@ -919,8 +913,6 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
 
     private void impact(World w, Location c, int cy, double power) {
         sendToEnd(w, "entity.generic.explode", 2.0f, 0.4f);
-        sendToEnd(w, "entity.wind_charge.wind_burst", 2.0f, 0.8f);
-        particles(w, Particle.GUST_EMITTER_LARGE, c.getX(), c.getY(), c.getZ(), n(6), 3, 0.5, 3, 0);
         sendToEnd(w, "entity.warden.sonic_boom", 2.0f, 0.5f);
         sendToEnd(w, "entity.lightning_bolt.impact", 2.0f, 0.5f);
         sendToEnd(w, "entity.ender_dragon.growl", 2.0f, 0.3f);
@@ -930,17 +922,6 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         blocks(w, Material.END_STONE, c.getX(), c.getY(), c.getZ(), n(600), 8, 3, 8, 0.8);
         blocks(w, Material.OBSIDIAN, c.getX(), c.getY(), c.getZ(), n(300), 6, 3, 6, 0.9);
         particles(w, Particle.DRAGON_BREATH, c.getX(), c.getY(), c.getZ(), n(400), 8, 2, 8, 0.2);
-
-        // Alle werden weggeschossen (ohne Schaden: Resistenz + Federfall)
-        for (Player p : w.getPlayers()) {
-            if (p.getGameMode() == GameMode.SPECTATOR) continue;
-            potion(p, "resistance", 100, 4);
-            potion(p, "slow_falling", 100, 0);
-            Vector dir = p.getLocation().toVector().subtract(c.toVector()).setY(0);
-            if (dir.lengthSquared() < 0.01) dir = new Vector(random.nextDouble() - 0.5, 0, random.nextDouble() - 0.5);
-            dir.normalize().multiply(power).setY(Math.max(0.5, power * 0.6));
-            p.setVelocity(dir);
-        }
 
         // Riesige Druckwelle über die Insel
         new org.bukkit.scheduler.BukkitRunnable() {
