@@ -8,6 +8,8 @@ import net.md_5.bungee.api.chat.hover.content.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
+import org.bukkit.Color;
+import org.bukkit.FireworkEffect;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Material;
@@ -25,7 +27,9 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.EnderDragon;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Firework;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -49,6 +53,10 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.FireworkMeta;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.Vector;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -437,6 +445,7 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         for (World w : endWorlds()) {
             EnderDragon d = firstDragon(w);
             if (d != null && d.isInvulnerable()) restoreDragon(d);
+            clearPotions(w);
         }
     }
 
@@ -447,6 +456,54 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
     private void particles(World w, Particle type, double x, double y, double z, int count, double dx, double dy, double dz, double speed) {
         for (Player p : w.getPlayers()) p.spawnParticle(type, x, y, z, count, dx, dy, dz, speed);
     }
+
+    // ---- Effekt-Helfer ------------------------------------------------
+
+    private double intensity() {
+        return Math.max(0.1, Math.min(4.0, getConfig().getDouble("event.effect-intensity", 1.0)));
+    }
+
+    private int n(int base) {
+        return Math.max(1, (int) Math.round(base * intensity()));
+    }
+
+    private void blocks(World w, Material mat, double x, double y, double z, int count, double dx, double dy, double dz, double speed) {
+        BlockData bd = mat.createBlockData();
+        for (Player p : w.getPlayers()) p.spawnParticle(Particle.BLOCK, x, y, z, count, dx, dy, dz, speed, bd);
+    }
+
+    private void firework(World w, Location l, Color c1, Color c2, FireworkEffect.Type type) {
+        Firework fw = w.spawn(l, Firework.class, f -> {
+            FireworkMeta m = f.getFireworkMeta();
+            m.addEffect(FireworkEffect.builder().with(type).withColor(c1).withFade(c2).withTrail().withFlicker().build());
+            m.setPower(0);
+            f.setFireworkMeta(m);
+            f.setSilent(true);
+        });
+        fw.detonate();
+    }
+
+    private void potion(Player p, String key, int ticks, int amp) {
+        PotionEffectType t = Registry.EFFECT.get(NamespacedKey.minecraft(key));
+        if (t != null) p.addPotionEffect(new PotionEffect(t, ticks, amp, false, false, false));
+    }
+
+    private void clearPotions(World w) {
+        for (Player p : w.getPlayers()) {
+            for (String key : new String[]{"darkness", "nausea"}) {
+                PotionEffectType t = Registry.EFFECT.get(NamespacedKey.minecraft(key));
+                if (t != null) p.removePotionEffect(t);
+            }
+        }
+    }
+
+    private void bolt(World w, double x, double y, double z) {
+        w.strikeLightningEffect(new Location(w, x, y, z));
+        particles(w, Particle.ELECTRIC_SPARK, x, y + 1, z, n(40), 1.2, 2.5, 1.2, 0.4);
+        particles(w, Particle.EXPLOSION, x, y + 0.5, z, 1, 0, 0, 0, 0);
+    }
+
+    // ---- Spawn-Show ----------------------------------------------------
 
     private void startSpawn() {
         List<World> ends = endWorlds();
@@ -482,6 +539,7 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         final String title = msg("spawn-title");
         final String subtitle = msg("spawn-subtitle");
 
+        sendToEnd(w, "block.end_portal.spawn", 1.5f, 0.6f);
         sendToEnd(w, "entity.ender_dragon.growl", 1.5f, 0.6f);
         for (Player p : w.getPlayers()) p.sendTitle(msg("spawn-start-title"), msg("spawn-start-subtitle"), 5, 40, 10);
 
@@ -491,73 +549,28 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
             @Override
             public void run() {
                 if (!dragon.isValid()) {
-                    cancelSeq();
+                    stopSeq();
+                    clearPotions(w);
                     return;
                 }
                 double prog = Math.min(1.0, t / (double) total);
                 double ease = 1.0 - Math.pow(1.0 - prog, 2);
-
-                // Drache sinkt von oben auf seine Position über der Insel
                 Location loc = start.clone().add(hover.clone().subtract(start).toVector().multiply(ease));
-                loc.setYaw((float) (t * 3.0 % 360));
+                loc.setYaw((float) (t * 4.0 % 360));
                 dragon.teleport(loc);
                 if (t % 10 == 0) dragon.setPhase(EnderDragon.Phase.HOVER);
 
-                double cx = 0.5;
-                double cz = 0.5;
-
-                // Wachsender Partikelring um die Insel + Lichtsäule zum Drachen
-                if (t % 2 == 0) {
-                    double radius = 3 + prog * 16;
-                    int points = 28;
-                    double rot = t * 0.12;
-                    for (int i = 0; i < points; i++) {
-                        double a = rot + i * (Math.PI * 2 / points);
-                        double x = cx + Math.cos(a) * radius;
-                        double z = cz + Math.sin(a) * radius;
-                        particles(w, Particle.PORTAL, x, cy + 0.3, z, 4, 0.2, 0.6, 0.2, 0.4);
-                        particles(w, Particle.END_ROD, x, cy + 0.8 + prog * 2, z, 1, 0.05, 0.3, 0.05, 0.02);
-                    }
-                }
-                if (t % 4 == 0) {
-                    for (double y = cy; y < loc.getY(); y += 2.5) {
-                        particles(w, Particle.END_ROD, cx, y, cz, 1, 0.3, 0.1, 0.3, 0.01);
-                        particles(w, Particle.REVERSE_PORTAL, cx, y, cz, 2, 0.5, 0.2, 0.5, 0.2);
-                    }
-                }
-                // Aura um den Drachen
-                if (t % 3 == 0) {
-                    particles(w, Particle.PORTAL, loc.getX(), loc.getY() + 2, loc.getZ(), 30, 5, 2, 5, 0.6);
-                    particles(w, Particle.CLOUD, loc.getX(), loc.getY() + 1, loc.getZ(), 6, 3, 1, 3, 0.05);
-                }
-                // Blitze und Donner jede Sekunde, heftiger zum Ende
-                if (t % 20 == 10) {
-                    double r = 8 + random.nextDouble() * 12;
-                    double a = random.nextDouble() * Math.PI * 2;
-                    w.strikeLightningEffect(new Location(w, cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r));
-                    if (prog > 0.6) {
-                        double a2 = random.nextDouble() * Math.PI * 2;
-                        w.strikeLightningEffect(new Location(w, cx + Math.cos(a2) * (r * 0.6), cy, cz + Math.sin(a2) * (r * 0.6)));
-                    }
-                    sendToEnd(w, "entity.lightning_bolt.thunder", 1.0f, 0.7f + (float) prog * 0.5f);
-                }
-                if (t == total / 2) {
-                    sendToEnd(w, "entity.warden.sonic_boom", 1.0f, 0.6f);
-                    particles(w, Particle.EXPLOSION_EMITTER, loc.getX(), loc.getY(), loc.getZ(), 2, 3, 1, 3, 0);
-                }
-                if (t % 20 == 0 && t > 0 && t < total) {
-                    sendToEnd(w, "entity.ender_dragon.growl", 1.0f, 0.5f + (float) prog * 0.7f);
-                }
+                spawnTick(w, loc, t, total, cy, prog);
 
                 if (t >= total) {
-                    finishSpawn(w, dragon, loc, title, subtitle);
-                    cancelSeq();
+                    finishSpawn(w, dragon, loc, cy, title, subtitle);
+                    stopSeq();
                     return;
                 }
                 t++;
             }
 
-            private void cancelSeq() {
+            private void stopSeq() {
                 if (seqTask != null) {
                     seqTask.cancel();
                     seqTask = null;
@@ -566,29 +579,220 @@ public class EndEvent extends JavaPlugin implements Listener, TabExecutor {
         }, 1L, 1L);
     }
 
-    private void finishSpawn(World w, EnderDragon dragon, Location loc, String title, String subtitle) {
+    /** Alle Effekte eines Ticks. */
+    private void spawnTick(World w, Location dr, int t, int total, int cy, double prog) {
+        final double cx = 0.5;
+        final double cz = 0.5;
+
+        // Erdbeben: Spieler am Boden wackeln, stärker zum Ende
+        if (t % 2 == 0) {
+            double amp = 0.015 + 0.07 * prog;
+            for (Player p : w.getPlayers()) {
+                if (!p.isOnGround()) continue;
+                p.setVelocity(p.getVelocity().add(new Vector((random.nextDouble() - 0.5) * amp * 2,
+                        0.03 + 0.05 * prog, (random.nextDouble() - 0.5) * amp * 2)));
+            }
+        }
+        // Dunkelheit pulsiert, am Ende dazu Übelkeit
+        if (t % 20 == 0) {
+            for (Player p : w.getPlayers()) {
+                potion(p, "darkness", 60, 0);
+                if (prog > 0.65) potion(p, "nausea", 80, 0);
+            }
+        }
+        // Flackernde Actionbar
+        if (t % 4 == 0) {
+            String color = (t / 4) % 2 == 0 ? "§5§l" : "§d§l";
+            net.md_5.bungee.api.chat.BaseComponent[] bc = net.md_5.bungee.api.chat.TextComponent.fromLegacyText(
+                    color + "☠  ER ERWACHT  ☠");
+            for (Player p : w.getPlayers()) p.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR, bc);
+        }
+
+        // Aufsteigende Trümmer der Insel
+        if (t % 2 == 0) {
+            for (int i = 0; i < 4; i++) {
+                double a = random.nextDouble() * Math.PI * 2;
+                double r = 3 + random.nextDouble() * (10 + 14 * prog);
+                blocks(w, i % 2 == 0 ? Material.END_STONE : Material.OBSIDIAN, cx + Math.cos(a) * r, cy + 0.3,
+                        cz + Math.sin(a) * r, n(10), 0.6, 0.2, 0.6, 0.35);
+            }
+        }
+
+        // Zwei gegenläufige Ringe am Boden
+        if (t % 2 == 0) {
+            int points = n(40);
+            double radius = 4 + prog * 20;
+            for (int i = 0; i < points; i++) {
+                double a1 = t * 0.10 + i * (Math.PI * 2 / points);
+                double a2 = -t * 0.14 + i * (Math.PI * 2 / points);
+                particles(w, Particle.PORTAL, cx + Math.cos(a1) * radius, cy + 0.4, cz + Math.sin(a1) * radius, 3, 0.2, 0.7, 0.2, 0.5);
+                particles(w, Particle.WITCH, cx + Math.cos(a2) * (radius * 0.6), cy + 0.6, cz + Math.sin(a2) * (radius * 0.6), 1, 0.1, 0.3, 0.1, 0);
+                if (i % 2 == 0) {
+                    particles(w, Particle.SOUL_FIRE_FLAME, cx + Math.cos(a1) * radius, cy + 0.2, cz + Math.sin(a1) * radius, 1, 0.05, 0.4, 0.05, 0.02);
+                }
+            }
+        }
+
+        // Drei Spiralen steigen vom Boden zum Drachen
+        double top = dr.getY();
+        for (int arm = 0; arm < 3; arm++) {
+            for (int k = 0; k < 4; k++) {
+                double tt = t * 1.4 + k * 3.0 + arm * 25;
+                double y = cy + (tt % (top - cy));
+                double a = tt * 0.22 + arm * (Math.PI * 2 / 3);
+                double r = 3.5 + 2.5 * Math.sin(tt * 0.05) + prog * 3;
+                particles(w, Particle.END_ROD, cx + Math.cos(a) * r, y, cz + Math.sin(a) * r, 1, 0.02, 0.02, 0.02, 0.0);
+                particles(w, Particle.REVERSE_PORTAL, cx + Math.cos(a) * r, y, cz + Math.sin(a) * r, 2, 0.15, 0.15, 0.15, 0.1);
+            }
+        }
+
+        // Lichtsäule zum Drachen mit Funken
+        if (t % 2 == 0) {
+            for (double y = cy; y < top; y += 1.6) {
+                particles(w, Particle.END_ROD, cx, y, cz, 1, 0.25, 0.1, 0.25, 0.01);
+                if (random.nextInt(4) == 0) particles(w, Particle.ELECTRIC_SPARK, cx, y, cz, 2, 0.6, 0.3, 0.6, 0.3);
+            }
+        }
+
+        // Aura und Ring um den Drachen
+        if (t % 2 == 0) {
+            int points = n(32);
+            for (int i = 0; i < points; i++) {
+                double a = t * 0.2 + i * (Math.PI * 2 / points);
+                double r = 9 + 2 * Math.sin(t * 0.15);
+                particles(w, Particle.PORTAL, dr.getX() + Math.cos(a) * r, dr.getY() + 2, dr.getZ() + Math.sin(a) * r, 3, 0.2, 0.4, 0.2, 0.4);
+                if (i % 3 == 0) {
+                    particles(w, Particle.ELECTRIC_SPARK, dr.getX() + Math.cos(a) * r, dr.getY() + 2, dr.getZ() + Math.sin(a) * r, 2, 0.4, 0.4, 0.4, 0.3);
+                }
+            }
+            particles(w, Particle.SOUL_FIRE_FLAME, dr.getX(), dr.getY() - 1, dr.getZ(), n(18), 4, 0.5, 4, 0.05);
+            particles(w, Particle.LARGE_SMOKE, dr.getX(), dr.getY(), dr.getZ(), n(8), 5, 1, 5, 0.02);
+        }
+
+        // Blitze: erst selten, am Ende ununterbrochen
+        int every = prog < 0.4 ? 14 : (prog < 0.75 ? 6 : 2);
+        if (t % every == 0) {
+            double a = random.nextDouble() * Math.PI * 2;
+            double r = 3 + random.nextDouble() * 22;
+            bolt(w, cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r);
+            if (prog > 0.5) {
+                double a2 = random.nextDouble() * Math.PI * 2;
+                bolt(w, cx + Math.cos(a2) * r * 0.7, cy, cz + Math.sin(a2) * r * 0.7);
+            }
+            sendToEnd(w, "entity.lightning_bolt.thunder", 1.2f, 0.6f + (float) random.nextDouble() * 0.6f);
+        }
+
+        // Ton-Ablauf
+        if (t % 20 == 0 && t > 0) sendToEnd(w, "entity.ender_dragon.growl", 1.2f, 0.5f + (float) prog * 0.8f);
+        if (t % 10 == 5 && prog > 0.3) sendToEnd(w, "entity.wither.ambient", 0.6f, 0.5f + (float) prog * 0.4f);
+        if (t == total / 4) {
+            sendToEnd(w, "entity.generic.explode", 1.4f, 0.5f);
+            particles(w, Particle.GUST_EMITTER_LARGE, cx, cy + 1, cz, 3, 6, 0.5, 6, 0);
+        }
+        if (t == total / 2) {
+            sendToEnd(w, "entity.warden.sonic_boom", 1.5f, 0.6f);
+            sendToEnd(w, "entity.ender_dragon.growl", 1.5f, 0.4f);
+            particles(w, Particle.EXPLOSION_EMITTER, dr.getX(), dr.getY(), dr.getZ(), 4, 5, 2, 5, 0);
+            particles(w, Particle.SONIC_BOOM, dr.getX(), dr.getY() - 4, dr.getZ(), 6, 6, 2, 6, 0);
+            for (int i = 0; i < 4; i++) {
+                double a = i * Math.PI / 2;
+                firework(w, new Location(w, cx + Math.cos(a) * 12, cy + 8, cz + Math.sin(a) * 12),
+                        Color.PURPLE, Color.FUCHSIA, FireworkEffect.Type.BALL);
+            }
+        }
+        if (t == (int) (total * 0.75)) {
+            sendToEnd(w, "entity.lightning_bolt.impact", 1.5f, 0.5f);
+            particles(w, Particle.GUST_EMITTER_LARGE, cx, cy + 1, cz, 5, 10, 0.5, 10, 0);
+            particles(w, Particle.EXPLOSION_EMITTER, cx, cy + 2, cz, 3, 8, 1, 8, 0);
+        }
+        if (prog > 0.9 && t % 2 == 0) {
+            sendToEnd(w, "entity.generic.explode", 0.7f, 0.4f + (float) random.nextDouble() * 0.4f);
+            particles(w, Particle.EXPLOSION, dr.getX() + (random.nextDouble() - 0.5) * 16, dr.getY() + (random.nextDouble() - 0.5) * 6,
+                    dr.getZ() + (random.nextDouble() - 0.5) * 16, 2, 1, 1, 1, 0);
+        }
+    }
+
+    private void finishSpawn(World w, EnderDragon dragon, Location loc, int cy, String title, String subtitle) {
         dragon.setInvulnerable(false);
         dragon.setGlowing(false);
         dragon.setSilent(false);
         dragon.setPhase(EnderDragon.Phase.CIRCLING);
         applyHealth(dragon);
         seqDragon = null;
+        clearPotions(w);
 
-        for (Player p : w.getPlayers()) p.sendTitle(title, subtitle, 5, 50, 15);
-        sendToEnd(w, "entity.wither.spawn", 1.5f, 0.8f);
-        sendToEnd(w, "entity.generic.explode", 1.5f, 0.6f);
-        particles(w, Particle.EXPLOSION_EMITTER, loc.getX(), loc.getY(), loc.getZ(), 6, 4, 2, 4, 0);
-        // Druckwelle
-        for (int ring = 0; ring < 3; ring++) {
-            final int r = ring;
-            Bukkit.getScheduler().runTaskLater(this, () -> {
-                double radius = 6 + r * 8;
-                for (int i = 0; i < 60; i++) {
-                    double a = i * (Math.PI * 2 / 60);
-                    particles(w, Particle.CLOUD, 0.5 + Math.cos(a) * radius, loc.getY() - 8, 0.5 + Math.sin(a) * radius, 2, 0.2, 0.3, 0.2, 0.05);
-                }
-            }, ring * 4L);
+        for (Player p : w.getPlayers()) {
+            p.sendTitle(title, subtitle, 5, 60, 20);
+            potion(p, "nausea", 40, 0);
         }
+        sendToEnd(w, "entity.wither.spawn", 1.6f, 0.7f);
+        sendToEnd(w, "entity.generic.explode", 1.6f, 0.5f);
+        sendToEnd(w, "entity.ender_dragon.growl", 1.8f, 0.5f);
+        sendToEnd(w, "ui.toast.challenge_complete", 1.0f, 0.8f);
+
+        // Gewaltige Explosionen rund um den Drachen
+        for (int i = 0; i < 8; i++) {
+            final int k = i;
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                double a = k * Math.PI / 4;
+                double x = loc.getX() + Math.cos(a) * 9;
+                double z = loc.getZ() + Math.sin(a) * 9;
+                particles(w, Particle.EXPLOSION_EMITTER, x, loc.getY() + (k % 2) * 3, z, 2, 1, 1, 1, 0);
+                particles(w, Particle.SONIC_BOOM, x, loc.getY() - 2, z, 1, 0, 0, 0, 0);
+                sendToEnd(w, "entity.generic.explode", 1.0f, 0.5f + (k % 3) * 0.2f);
+            }, k * 2L);
+        }
+        particles(w, Particle.EXPLOSION_EMITTER, loc.getX(), loc.getY(), loc.getZ(), 8, 3, 2, 3, 0);
+        particles(w, Particle.GUST_EMITTER_LARGE, 0.5, cy + 1, 0.5, 8, 12, 1, 12, 0);
+
+        // Feuerwerk in zwei Ringen
+        Color[] cols = {Color.PURPLE, Color.FUCHSIA, Color.AQUA, Color.WHITE, Color.ORANGE};
+        for (int i = 0; i < 16; i++) {
+            final int k = i;
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                double a = k * (Math.PI * 2 / 16);
+                double r = k % 2 == 0 ? 16 : 26;
+                firework(w, new Location(w, 0.5 + Math.cos(a) * r, cy + 10 + (k % 3) * 5, 0.5 + Math.sin(a) * r),
+                        cols[k % cols.length], cols[(k + 2) % cols.length],
+                        k % 3 == 0 ? FireworkEffect.Type.STAR : (k % 3 == 1 ? FireworkEffect.Type.BALL_LARGE : FireworkEffect.Type.BURST));
+            }, k);
+        }
+
+        // Blitze über die ganze Insel
+        for (int i = 0; i < 14; i++) {
+            final int k = i;
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                double a = random.nextDouble() * Math.PI * 2;
+                double r = 2 + random.nextDouble() * 30;
+                bolt(w, 0.5 + Math.cos(a) * r, cy, 0.5 + Math.sin(a) * r);
+                if (k % 3 == 0) sendToEnd(w, "entity.lightning_bolt.thunder", 1.4f, 0.6f);
+            }, k * 2L);
+        }
+
+        // Mehrere Druckwellen breiten sich über die Insel aus
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int step = 0;
+
+            @Override
+            public void run() {
+                if (step > 24) {
+                    cancel();
+                    return;
+                }
+                double radius = 3 + step * 2.0;
+                int points = n(80);
+                for (int i = 0; i < points; i++) {
+                    double a = i * (Math.PI * 2 / points);
+                    double x = 0.5 + Math.cos(a) * radius;
+                    double z = 0.5 + Math.sin(a) * radius;
+                    particles(w, Particle.CLOUD, x, cy + 0.5, z, 1, 0.1, 0.4, 0.1, 0.05);
+                    if (i % 2 == 0) particles(w, Particle.END_ROD, x, cy + 1.2, z, 1, 0.1, 0.5, 0.1, 0.05);
+                    if (i % 4 == 0) particles(w, Particle.SOUL_FIRE_FLAME, x, cy + 0.3, z, 1, 0.1, 0.3, 0.1, 0.03);
+                    if (i % 8 == 0) blocks(w, Material.END_STONE, x, cy + 0.3, z, 4, 0.4, 0.2, 0.4, 0.4);
+                }
+                step++;
+            }
+        }.runTaskTimer(this, 0L, 1L);
         Bukkit.broadcastMessage(prefixed("spawned"));
     }
 

@@ -7,6 +7,7 @@ event:
   open-seconds-before: 15         # so viele Sekunden vor Ende des Countdowns öffnet das End (Teleport per Chat-Klick)
   spawn-seconds-before: 10        # so viele Sekunden vor Ende beginnt der Drache zu erscheinen
   spawn-duration-seconds: 10      # so lange dauert das Erscheinen (mit Effekten)
+  effect-intensity: 1.0           # Partikel-Menge der Spawn-Show: 0.5 = leichter, 2.0 = extrem (kann laggen), max 4.0
   auto-teleport: false            # true = beim Öffnen werden ALLE Spieler direkt ins End teleportiert
   close-sends-players-out: true   # /endevent close schickt Spieler im End zur Hauptwelt
 
