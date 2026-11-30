@@ -1,0 +1,56 @@
+# ============================================================
+#  EndEvent - das End ist gesperrt, bis das Event startet
+# ============================================================
+
+event:
+  default-countdown-minutes: 10   # /endevent start ohne Zahl
+  open-seconds-before: 15         # so viele Sekunden vor Ende des Countdowns öffnet das End (Teleport per Chat-Klick)
+  spawn-seconds-before: 10        # so viele Sekunden vor Ende beginnt der Drache zu erscheinen
+  spawn-duration-seconds: 10      # so lange dauert das Erscheinen (mit Effekten)
+  auto-teleport: false            # true = beim Öffnen werden ALLE Spieler direkt ins End teleportiert
+  close-sends-players-out: true   # /endevent close schickt Spieler im End zur Hauptwelt
+
+dragon:
+  health-multiplier: 4            # Der Enderdrache hat so viel mal mehr Leben (200 * 4 = 800)
+
+egg:
+  spawn-on-kill: true            # Das Ei erscheint nach dem ersten Tod des Drachen (nur einmal), falls Minecraft keins erzeugt
+  protected: true                 # Drachenei nur nehmbar, wenn man allein ist
+  radius: 10                      # kein anderer Spieler darf näher als so viele Blöcke sein
+
+messages:
+  prefix: "&5&lEnd-Event &8» "
+  closed: "&cDas End ist gesperrt. Es öffnet erst beim End-Event!"
+  opened-chat: "&dDas End ist jetzt offen! &7Alle zusammen gegen den Enderdrachen! "
+  join-button: "&a&l[Hier klicken zum Beitreten]"
+  join-hover: "&7Teleportiert dich ins End"
+  title-open: "&5&lDAS END IST OFFEN"
+  subtitle-open: "&7Der Enderdrache wartet auf euch!"
+  title-countdown: "&5&lEnd-Event"
+  subtitle-countdown: "&7Das End öffnet in &f{time}"
+  bossbar: "&5End-Event &7öffnet in &f{time}"
+  countdown-started: "&7Das End öffnet in &f{time}&7. &8Macht euch bereit (Ausrüstung, Essen, Betten)!"
+  countdown-stopped: "&7Der Countdown wurde abgebrochen."
+  already-open: "&cDas End ist schon offen."
+  already-closed: "&cDas End ist schon gesperrt."
+  closed-now: "&7Das End wurde &cgesperrt&7."
+  opened-now: "&7Das End wurde &ageöffnet&7."
+  no-countdown: "&cEs läuft kein Countdown."
+  no-end-world: "&cEs gibt keine End-Welt auf dem Server."
+  not-open: "&cDas End ist noch nicht offen."
+  joined: "&dViel Erfolg gegen den Enderdrachen!"
+  status-open: "&7Das End ist &aoffen&7. Drachenleben: &f{health}&7/&f{max}"
+  status-closed: "&7Das End ist &cgesperrt&7."
+  status-countdown: "&7Countdown läuft: Das End öffnet in &f{time}&7."
+  usage: "&cBenutzung: &f/endevent <open|close|start [Minuten]|stop|status|join>"
+  no-permission: "&cDazu hast du keine Berechtigung."
+  only-player: "&cNur für Spieler."
+  egg-not-alone: "&cDas Drachenei gibt es nur, wenn du &lallein&r&c bist. Noch &f{count} &cSpieler im Umkreis von {radius} Blöcken!"
+  egg-taken: "&5&l{player} &dhat das Drachenei erhalten!"
+  spawn-start-title: "&5&l☠ ER ERWACHT"
+  spawn-start-subtitle: "&7Das End bebt ..."
+  spawn-title: "&5&lDER ENDERDRACHE ERWACHT"
+  spawn-subtitle: "&7Kämpft gemeinsam!"
+  spawned: "&dDer Enderdrache ist erschienen! &7Gemeinsam gegen ihn!"
+  dragon-dead: "&5&lDer Enderdrache wurde besiegt! &7Letzter Treffer: &f{player}"
+  dragon-bar: "&5&lEnderdrache"
