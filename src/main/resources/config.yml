@@ -4,6 +4,9 @@
 
 event:
   default-countdown-minutes: 10   # /endevent start ohne Zahl
+  open-seconds-before: 15         # so viele Sekunden vor Ende des Countdowns öffnet das End (Teleport per Chat-Klick)
+  spawn-seconds-before: 10        # so viele Sekunden vor Ende beginnt der Drache zu erscheinen
+  spawn-duration-seconds: 10      # so lange dauert das Erscheinen (mit Effekten)
   auto-teleport: false            # true = beim Öffnen werden ALLE Spieler direkt ins End teleportiert
   close-sends-players-out: true   # /endevent close schickt Spieler im End zur Hauptwelt
 
@@ -11,6 +14,7 @@ dragon:
   health-multiplier: 4            # Der Enderdrache hat so viel mal mehr Leben (200 * 4 = 800)
 
 egg:
+  spawn-on-kill: true            # Das Ei erscheint nach dem ersten Tod des Drachen (nur einmal), falls Minecraft keins erzeugt
   protected: true                 # Drachenei nur nehmbar, wenn man allein ist
   radius: 10                      # kein anderer Spieler darf näher als so viele Blöcke sein
 
@@ -43,3 +47,10 @@ messages:
   only-player: "&cNur für Spieler."
   egg-not-alone: "&cDas Drachenei gibt es nur, wenn du &lallein&r&c bist. Noch &f{count} &cSpieler im Umkreis von {radius} Blöcken!"
   egg-taken: "&5&l{player} &dhat das Drachenei erhalten!"
+  spawn-start-title: "&5&l☠ ER ERWACHT"
+  spawn-start-subtitle: "&7Das End bebt ..."
+  spawn-title: "&5&lDER ENDERDRACHE ERWACHT"
+  spawn-subtitle: "&7Kämpft gemeinsam!"
+  spawned: "&dDer Enderdrache ist erschienen! &7Gemeinsam gegen ihn!"
+  dragon-dead: "&5&lDer Enderdrache wurde besiegt! &7Letzter Treffer: &f{player}"
+  dragon-bar: "&5&lEnderdrache"
